@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6c6dc" />
+  <title>Fluffy</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23ffe0ef'/><stop offset='1' stop-color='%23f08bbd'/></linearGradient></defs><g fill='url(%23g)'><circle cx='20' cy='38' r='13'/><circle cx='32' cy='27' r='16'/><circle cx='45' cy='37' r='13'/><rect x='14' y='34' width='38' height='17' rx='8.5'/></g><circle cx='26' cy='37' r='2.6' fill='%233a2448'/><circle cx='38' cy='37' r='2.6' fill='%233a2448'/><path d='M29 42q3 2.6 6 0' stroke='%233a2448' stroke-width='1.8' fill='none' stroke-linecap='round'/><circle cx='22' cy='42' r='2.6' fill='%23ff6f9f' opacity='.45'/><circle cx='42' cy='42' r='2.6' fill='%23ff6f9f' opacity='.45'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&display=swap" />
+  <style>
+    /* One-screen toy: the canvas fills the window; controls are soft cloud puffs at the edges. Single pastel look. */
+    :root {
+      --puff: rgba(255, 251, 253, 0.9);
+      --puff-edge: rgba(255, 255, 255, 0.95);
+      --puff-tint: #ffe9f4;
+      --ink: #6b4170;
+      --ink-soft: #b07aa8;
+      --accent: #f07ab8;
+      --accent2: #a98cff;
+      --shadow: 0 8px 24px rgba(150, 70, 140, 0.18), 0 2px 6px rgba(150, 70, 140, 0.1);
+      --btn: 42px;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #f6c6dc; color: var(--ink);
+      font: 800 13px/1.2 "Nunito", ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; }
+    canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+    button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    svg.i { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* a soft cloud surface: milky white, blurred backdrop, a gentle pink glow underneath */
+    .puff { background: var(--puff); border: 1.5px solid var(--puff-edge);
+      backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); box-shadow: var(--shadow); }
+
+    .corner { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+      display: flex; gap: 8px; }
+    .round { width: var(--btn); height: var(--btn); border-radius: 50%; display: grid; place-items: center; color: var(--ink-soft);
+      background: radial-gradient(circle at 35% 30%, #fff 0 35%, var(--puff-tint) 100%); transition: transform 0.15s, color 0.15s; }
+    .round:hover { transform: translateY(-2px); color: var(--accent); }
+    .round[aria-pressed="false"] { opacity: 0.65; }
+    .round[aria-expanded="true"] { color: #fff; background: linear-gradient(160deg, var(--accent), var(--accent2)); }
+
+    /* settings: a little cloud with a bumpy top edge */
+    #menu { position: fixed; top: calc(66px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+      width: 220px; padding: 16px 16px 14px; border-radius: 26px; display: grid; gap: 12px; }
+    #menu::before { content: ""; position: absolute; left: 18px; right: 18px; top: -12px; height: 14px; pointer-events: none;
+      background: radial-gradient(circle at 11px 14px, var(--puff) 10px, transparent 11px) 0 0 / 22px 14px repeat-x; }
+    #menu label { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
+    #menu input { width: 100%; accent-color: var(--accent); }
+    #menu .debug { justify-self: start; padding: 6px 12px; border-radius: 999px; font-size: 11.5px; color: var(--ink-soft);
+      background: rgba(255, 255, 255, 0.7); border: 1.5px dashed rgba(176, 122, 168, 0.5); }
+
+    /* the tool tray: a puffy cloud along the bottom */
+    .tools { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      display: flex; gap: 6px; padding: 7px 12px; border-radius: 34px; z-index: 2; }
+    /* the tray itself is see-through: the renderer draws a little cloud behind the buttons (main.js) */
+    .tools.puff { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .tool { position: relative; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-soft);
+      background: radial-gradient(circle at 38% 32%, #fff 0 40%, var(--puff-tint) 100%);
+      box-shadow: inset 0 -2px 4px rgba(200, 120, 180, 0.12); transition: transform 0.18s cubic-bezier(.3,1.6,.5,1), color 0.15s; }
+    .tool:hover { transform: translateY(-2px); color: var(--accent); }
+    .tool.on { color: #fff; transform: translateY(-4px) scale(1.08);
+      background: radial-gradient(circle at 35% 28%, rgba(255,255,255,0.55) 0 18%, transparent 45%), linear-gradient(160deg, var(--accent), var(--accent2));
+      box-shadow: 0 6px 16px rgba(220, 90, 170, 0.4), inset 0 -3px 6px rgba(90, 40, 140, 0.18); }
+    /* a gentle 'try me' glow when a puzzle needs this tool */
+    .tool.nudge { color: var(--accent); animation: nudge 1.2s ease-in-out infinite; }
+    @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(169, 140, 255, 0.0), inset 0 -2px 4px rgba(200,120,180,.12); transform: translateY(0); }
+      50% { box-shadow: 0 0 0 7px rgba(169, 140, 255, 0.35), 0 0 18px 4px rgba(255, 255, 255, 0.8); transform: translateY(-3px); } }
+    @media (prefers-reduced-motion: reduce) { .tool.nudge { animation: none; box-shadow: 0 0 0 4px rgba(169, 140, 255, 0.45); } }
+    .tool .dots { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); display: none; gap: 2px; }
+    .tool.on .dots { display: flex; }
+    .tool[data-tool="condense"] .dots { display: none !important; } /* Grow has modes (Billow / Path), not sizes */
+    .tool .dots i { width: 4px; height: 4px; border-radius: 50%; background: #fff; opacity: 0.35; }
+    .tool .dots i.f { opacity: 1; }
+    /* Grow tool: mode picker above the button, shown on hover */
+    .tool-wrap { position: relative; display: grid; }
+    .tool.has-more::after { content: ""; position: absolute; top: 6px; right: 8px; width: 5px; height: 5px; border-radius: 50%;
+      background: currentColor; opacity: 0.55; }
+    .flyout { position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%);
+      display: none; flex-direction: column; gap: 6px; padding: 7px; border-radius: 30px; }
+    .flyout::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; } /* hover bridge */
+    .flyout.open { display: flex; }
+    @media (hover: hover) and (pointer: fine) { .tool-wrap:hover .flyout, .tool-wrap:focus-within .flyout { display: flex; } }
+    .opt { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-soft);
+      background: radial-gradient(circle at 38% 32%, #fff 0 40%, var(--puff-tint) 100%); }
+    .opt.on { color: #fff; background: linear-gradient(160deg, var(--accent), var(--accent2)); }
+    #ring[data-tool="path"] { border-style: dotted; border-width: 2px; border-radius: 40%; }
+
+    #toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+      padding: 8px 16px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; pointer-events: none; color: var(--ink);
+      opacity: 0; transition: opacity 0.35s, transform 0.35s; }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(-3px); }
+
+    #ring { position: fixed; left: 0; top: 0; border-radius: 50%; pointer-events: none; display: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(160, 70, 130, 0.25), inset 0 0 18px rgba(255, 255, 255, 0.35);
+      transition: background 0.2s; }
+    #ring.active { background: rgba(255, 255, 255, 0.12); }
+    #ring[data-tool="blow"].active { animation: pulse 0.35s infinite alternate; }
+    #ring[data-tool="rain"] { border-style: dashed; border-color: rgba(200, 190, 255, 0.95); }
+    #ring[data-tool="zap"] { border-color: rgba(255, 245, 180, 0.95); }
+    @keyframes pulse { from { box-shadow: 0 0 0 1px rgba(160,70,130,.25), 0 0 0 0 rgba(255,255,255,.5);} to { box-shadow: 0 0 0 1px rgba(160,70,130,.25), 0 0 0 10px rgba(255,255,255,0);} }
+    @media (prefers-reduced-motion: reduce) { #ring.active { animation: none !important; } }
+
+    /* ?shot=…: a clean still, no controls; the canvas shown at its real size */
+    .shot .corner, .shot .tools, .shot #toast, .shot #ring, .shot #menu { display: none !important; }
+    .shot canvas#c { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+    .shot body { background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 24px 24px; }
+    #ring.far { opacity: 0.45; border-style: dotted; }
+    /* tips: written inside a little cloud the renderer draws behind them (main.js) */
+    #tip { position: fixed; left: 50%; top: calc(17vh + env(safe-area-inset-top, 0px)); transform: translate(-50%, 4px) scale(0.96);
+      width: max-content; max-width: min(400px, calc(100vw - 88px)); padding: 16px 26px 18px; z-index: 3; pointer-events: none;
+      font-size: 19px; line-height: 1.35; font-weight: 800; letter-spacing: 0.005em; text-align: center; text-wrap: balance;
+      color: var(--ink); text-shadow: 0 1px 0 #fff, 0 0 10px rgba(255, 255, 255, 0.95), 0 0 22px rgba(255, 240, 248, 0.9);
+      opacity: 0; transition: opacity 0.45s ease, transform 0.6s cubic-bezier(.3, 1.5, .5, 1); }
+    #tip:empty { display: none; }
+    #tip.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    @media (prefers-reduced-motion: reduce) { #tip { transition: opacity 0.3s; transform: translate(-50%, 0); } }
+    /* play mode: once all ten are found, a Dance button joins the tools; it bobs when you can dance */
+    .tool.dance:not(.ready) { opacity: 0.55; }
+    .tool.dance.ready { color: var(--accent); animation: nudge 1.2s ease-in-out infinite; }
+    /* a creator's moment: the controls step aside and soft bars frame the shot */
+    .cine .corner, .cine .tools, .cine #toast, .cine #ring, .cine #menu, .cine #danceBtn { display: none !important; }
+    html::before, html::after { content: ""; position: fixed; left: 0; right: 0; height: 0; z-index: 4; pointer-events: none;
+      background: linear-gradient(rgba(90, 50, 100, 0.55), rgba(90, 50, 100, 0.35)); transition: height 0.9s ease; }
+    html::before { top: 0; } html::after { bottom: 0; }
+    .cine::before, .cine::after { height: 8vh; }
+    /* mouse captured for looking around: a small soft crosshair in the middle */
+    #cross { position: fixed; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; display: none;
+      pointer-events: none; z-index: 3; background: rgba(255, 255, 255, 0.9); box-shadow: 0 0 0 2px rgba(160, 70, 130, 0.35), 0 0 10px rgba(255, 255, 255, 0.8); }
+    .tps #cross { display: block; }
+    .cine #cross { display: none; }
+    /* keyboard number on each tool: a tiny cloud puff tucked on its shoulder (desktop only) */
+    .tool .key { position: absolute; top: -5px; left: -4px; width: 17px; height: 17px; border-radius: 50%; display: none;
+      place-items: center; font-size: 10.5px; line-height: 1; color: var(--ink-soft); pointer-events: none;
+      background: radial-gradient(circle at 38% 32%, #fff 0 45%, var(--puff-tint) 100%);
+      box-shadow: 0 2px 5px rgba(150, 70, 140, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.9); }
+    .tool.on .key { color: var(--accent); }
+    @media (hover: hover) and (pointer: fine) { .tool .key { display: grid; } }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--ink);
+      background: radial-gradient(circle at 50% 40%, #ffe3f0, #f2b6d4); }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="c" tabindex="0" aria-label="Fluffy"></canvas>
+
+  <div class="corner">
+    <button id="sound" class="round puff" title="Sound (M)" aria-label="Sound" aria-pressed="true"></button>
+    <button id="menuBtn" class="round puff" title="Settings" aria-label="Settings" aria-expanded="false">
+      <svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+  </div>
+
+  <div id="menu" class="puff" hidden>
+    <label for="musicVol">Music <input id="musicVol" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
+    <label for="sfxVol">Effects <input id="sfxVol" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+    <button id="replayTour" class="debug" title="Play the intro and the tour of the controls again">Replay intro &amp; tour</button>
+  </div>
+
+  <div id="ring"></div>
+  <div id="toast" class="puff"></div>
+  <div id="tip" role="status" aria-live="polite"></div>
+  <div id="cross" aria-hidden="true"></div>
+
+  <nav class="tools puff" aria-label="Tools">
+    <button class="tool" data-tool="blow" title="Blow — tap again to change size (1)" aria-label="Blow">
+      <svg class="i" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h7"/></svg><span class="dots"></span><span class="key">1</span></button>
+    <div class="tool-wrap">
+      <div class="flyout puff" role="group" aria-label="Grow mode">
+        <button class="opt" data-grow="billow" title="Billow: puff the cloud up" aria-label="Billow">
+          <svg class="i" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 11v5M9.5 13.5h5"/></svg></button>
+        <button class="opt" data-grow="path" title="Path: lay a flat cloud strip at the height you start on" aria-label="Cloud path">
+          <svg class="i" viewBox="0 0 24 24"><path d="M2 14.5c2.2-1.6 4.4-1.6 6.6 0s4.4 1.6 6.6 0 4.4-1.6 6.6 0"/><path d="M2 9.5c2.2-1.6 4.4-1.6 6.6 0s4.4 1.6 6.6 0 4.4-1.6 6.6 0"/><path d="M5 18.5h14"/></svg></button>
+      </div>
+      <button class="tool has-more" data-tool="condense" title="Grow cloud: press 2 again (or tap again) to switch Billow / Path" aria-label="Grow cloud">
+        <svg class="i" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 11v5M9.5 13.5h5"/></svg><span class="dots"></span><span class="key">2</span></button>
+    </div>
+    <button class="tool" data-tool="rain" title="Make it rain — tap again to change size (3)" aria-label="Make it rain">
+      <svg class="i" viewBox="0 0 24 24"><path d="M7 14a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 5a4.5 4.5 0 0 1-.5 9z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/></svg><span class="dots"></span><span class="key">3</span></button>
+    <button class="tool" data-tool="zap" title="Lightning — tap again to change size (4)" aria-label="Lightning">
+      <svg class="i" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span class="dots"></span><span class="key">4</span></button>
+    <button id="danceBtn" class="tool dance" hidden title="Dance with your friends (5)" aria-label="Dance">
+      <svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span class="key">5</span></button>
+  </nav>
+
+  <div id="loading">Gathering clouds…</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
